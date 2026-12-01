@@ -7,58 +7,66 @@ almacenamiento MinIO y exportaciones PDF/Excel).
 
 > Este repositorio contiene **solo el backend**. La interfaz está en
 > [`uho-informatizacion-frontend`](https://github.com/Eddy-David/uho-informatizacion-frontend).
-> Lee primero el [README del proyecto completo](https://github.com/Eddy-David/uho-informatizacion-backend#readme)
-> si quieres la puesta en marcha de los dos juntos con Docker.
+> Siga los pasos de abajo para dejar **el backend funcionando en 5 minutos**.
 
 ## 🚀 Inicio rápido
 
-**Requisitos:** Python 3.10+ (recomendado 3.12), PostgreSQL 16 y, solo para los
-PDF, WeasyPrint con sus librerías nativas (Pango/Cairo; en Ubuntu
-`libpango-1.0-0 libpangoft2-1.0-0 libcairo2`). Sin ellas el endpoint de PDF
-responde `503` con un mensaje explicativo.
+**Requisitos:** Python 3.10+ (recomendado 3.12), PostgreSQL 13+ (probado con 16)
+ y, solo para exportar PDF, WeasyPrint con sus librerías nativas (Pango/Cairo; en
+Ubuntu `libpango-1.0-0 libpangoft2-1.0-0 libcairo2`). Sin ellas el resto del
+sistema funciona y solo el endpoint de PDF responde `503` con un mensaje claro.
+
+> Todos los pasos se ejecutan **desde la carpeta `backend/`**, en este orden.
 
 ```bash
-# 1. Base de datos (una sola vez)
+# 1. Entorno virtual y dependencias
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# 2. Variables de entorno (los valores por defecto ya sirven para desarrollo)
+cp .env.example .env               # Windows: copy .env.example .env
+# Edite .env y ajuste POSTGRES_* si su PostgreSQL usa otras credenciales.
+
+# 3. Base de datos en PostgreSQL (una sola vez; cree usuario y base vacía)
 sudo -u postgres psql -c "CREATE USER uho_sigacu WITH PASSWORD 'cambiame_password_seguro';"
 sudo -u postgres psql -c "CREATE DATABASE uho_sigacu OWNER uho_sigacu;"
 
-# 2. Entorno y dependencias
-cp .env.example .env
-python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-
-# 3. Comando mágico: migraciones + roles + sedes + usuarios demo + accesos
+# 4. Comando mágico: migra, crea roles, sedes, niveles, plantillas,
+#    usuarios demo y ~1000 accesos para que dashboard y reportes se vean llenos
 python manage.py seed_data
 
-# 4. Servidor de desarrollo
-python manage.py runserver        # http://localhost:8000
+# 5. Servidor de desarrollo
+python manage.py runserver         # http://localhost:8000
 ```
 
+`seed_data` aplica las migraciones por sí mismo, pero también puede correrlas
+antes por separado con `python manage.py migrate` (idéntico resultado).
+
 Opciones de `seed_data`: `--reset` (borra y recrea los datos demo) y
-`--no-demo` (solo roles, sedes y usuarios). Es **idempotente**: repetirlo no
-duplica registros.
+`--no-demo` (solo roles, sedes, niveles, plantillas y usuarios). Es
+**idempotente**: repetirlo no duplica registros.
 
 - API: <http://localhost:8000/api/v1/>
 - Swagger / OpenAPI: <http://localhost:8000/api/docs/> · <http://localhost:8000/api/schema/>
 - Admin de Django: <http://localhost:8000/admin/>
 
-### Docker
-
-```bash
-docker compose -f docker/docker-compose.yml up -d --build   # si usas el monorepo
-```
-
-En el primer arranque el contenedor ejecuta `migrate`, `seed_data`,
-`collectstatic` y crea el superusuario; en reinicios posteriores no vuelve a
-sembrar datos.
-
 ### Credenciales de prueba
 
-Todos los usuarios demo comparten la contraseña `Sigacu2026*`:
-`yusimi.perez` (superadministrador), `raul.ramirez` (administrador),
-`eddy.fonseca` (director de seguridad), `maite.rodriguez` (seguridad),
-`osmani.vargas` (aprobador de visitas), `lourdes.columbie` (cuadro),
-`diosbel.tamayo` (estudiante), `maricel.borges` (profesor).
+Los 7 perfiles operativos (más el profesor, 8 en total) comparten la contraseña
+**`Sigacu2026*`**. Con cualquiera de ellos puede iniciar sesión de inmediato en
+el frontend (`http://localhost:5173`) tras ejecutar `seed_data`:
+
+| Usuario | Contraseña | Rol | Qué puede hacer |
+|---|---|---|---|
+| `yusimi.perez` | `Sigacu2026*` | Superadministrador (SA) | Todo, incluida la gestión de roles |
+| `raul.ramirez` | `Sigacu2026*` | Administrador (ADM) | Usuarios, nomencladores, reportes |
+| `eddy.fonseca` | `Sigacu2026*` | Director de Seguridad (DSP) | Panel de seguridad, bitácora, reportes |
+| `maite.rodriguez` | `Sigacu2026*` | Personal de Seguridad (SEG) | Verificación en punto de control |
+| `osmani.vargas` | `Sigacu2026*` | Aprobador de Visitas (AV) | Aprobar/rechazar solicitudes |
+| `lourdes.columbie` | `Sigacu2026*` | Cuadro / Directivo (CUADRO) | Solicitar visitas, ver su facultad |
+| `diosbel.tamayo` | `Sigacu2026*` | Estudiante (EST) | Su perfil y solapín |
+| `maricel.borges` | `Sigacu2026*` | Profesor (PROF) | Su perfil y solapín |
 
 > ⚠️ Solo para pruebas. En producción cambie las claves, regenere
 > `DJANGO_SECRET_KEY` y use `SEED_DATA=false`.
@@ -77,7 +85,9 @@ AGA_AUTH_TOKEN=<token entregado por la UHO>
 AGA_AUTH_ORIGIN=https://auth.uho.edu.cu
 ```
 
-Guía: [`docs/INTEGRACION_UHO.md`](../docs/INTEGRACION_UHO.md).
+En desarrollo el valor por defecto es `AGA_AUTH_MODE=mock` (no requiere el
+servicio real). Consulte el catálogo completo de variables en
+[`.env.example`](.env.example).
 
 ## 🧪 Pruebas
 
@@ -88,11 +98,12 @@ pytest apps/core/tests     # seed_data y health
 
 ## 📚 Documentación
 
-- [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) — capas, modelo de datos, seguridad, despliegue.
-- [docs/API.md](../docs/API.md) — referencia de endpoints. Swagger: <http://localhost:8000/api/docs/>.
-- [docs/RBAC.md](../docs/RBAC.md) — roles y permisos.
-- [docs/INTEGRACION_UHO.md](../docs/INTEGRACION_UHO.md) — AGA_AUTH, SIGENU, ASSET.
-- [docs/ROADMAP_MODULOS.md](../docs/ROADMAP_MODULOS.md) — hoja de ruta de los módulos universitarios.
+- [`apps/`](apps) — código de las aplicaciones Django (una carpeta por dominio).
+- [`.env.example`](.env.example) — catálogo completo de variables de entorno.
+- Swagger / OpenAPI en ejecución: <http://localhost:8000/api/docs/>.
+- Guía de integración (AGA_AUTH, SIGENU, ASSET): ver la sección
+  [Integraciones institucionales](#-integraciones-institucionales-rnf-11) de
+  este README.
 
 ---
 
@@ -138,7 +149,7 @@ La configuración se selecciona con `DJANGO_SETTINGS_MODULE`:
 | `config.settings.testing` | Sin throttling, hasher rápido, `InMemoryStorage`; se usa con `pytest` |
 | `config.settings.production` | Seguridad estricta (HSTS, cookies seguras), MinIO y Redis obligatorios, AGA_AUTH en modo `real` |
 
-Todas las variables se documentan en [`../.env.example`](../.env.example). Las
+Todas las variables se documentan en [`.env.example`](.env.example). Las
 más relevantes para los requisitos:
 
 | Variable | Requisito | Uso |
@@ -173,7 +184,7 @@ está en `usuarios` y el solapín en `solapines`):
 | `incidents` | Incidencias y seguimiento | RF-07 |
 | `notifications` | Notificaciones internas + WebSocket | RF-10 |
 | `reports` | Dashboard, reportes tabulares y exportación PDF/Excel | RF-08, RF-12.4 |
-| `students`, `academic`, `hr`, `maintenance`, `research`, `analytics` | Módulos universitarios (esqueleto funcional, sin UI) | Ver [roadmap](../docs/ROADMAP_MODULOS.md) |
+| `students`, `academic`, `hr`, `maintenance`, `research`, `analytics` | Módulos universitarios (esqueleto funcional, sin UI) | Ver la sección [Apps](#4-apps) |
 
 ## 5. Estado frente al Documento de Requerimientos
 
@@ -246,7 +257,7 @@ ejercita; se indica cuándo no la hay.
 | RF-08.5 Dashboard | ✅ | `/reports/dashboard/`: accesos del día, visitas activas, vehículos dentro, incidencias abiertas y series por sede |
 | RF-08.6 Exportar PDF/Excel | ✅ | `/reports/export/pdf/` y `/reports/export/excel/` para lista de accesos, visitas y vehículos; el PDF y el Excel se generan desde **los mismos datos** que la pantalla |
 | RF-09.1 Gestión de usuarios | ✅ | CRUD, estadísticas, activación y restablecimiento de contraseña |
-| RF-09.2 Roles y permisos granulares | ✅ | Ver [RBAC](../docs/RBAC.md); la matriz se edita sin desplegar código |
+| RF-09.2 Roles y permisos granulares | ✅ | Ver la sección [Apps](#4-apps) y `apps/usuarios/constants.py`; la matriz se edita sin desplegar código |
 | RF-09.3 Nomencladores | 🟡 | Motor genérico `CatalogEntry` + sedes, áreas, puntos de control y niveles. Catálogos existentes: tipos de vehículo, tipos de incidencia, motivos de denegación, áreas de visita y genéricos. **Pendientes: cargos, carreras, tipos de curso y motivos de visita** (el motivo de visita se guarda como texto libre en la solicitud) |
 | RF-09.4 Identidad visual | 🟡 | Parámetros configurables; falta el logo oficial |
 | RF-09.5 Configurar integraciones | 🟡 | Las variables de AGA_AUTH/SIGENU/ASSET existen y se cargan; **no hay pantalla** que las edite en tiempo de ejecución |
@@ -286,7 +297,7 @@ pytest apps/reports -v     # reportes y exportaciones PDF/Excel
 flake8 . && black --check .   # calidad exigida por la tubería
 ```
 
-En la última revisión: **84 pruebas pasan** (`84 passed`), sin fallos ni
+En la última revisión: **93 pruebas pasan** (`93 passed`), sin fallos ni
 omisiones, incluidas las de PDF (firma `%PDF`) y Excel (firma `PK`).
 
 Dónde están las pruebas (y dónde no):
@@ -319,15 +330,15 @@ de dar por cerrado el módulo. Igual ocurre con la exportación de la bitácora
 3. Catálogos de cargos, carreras y tipos de curso (RF-09.3).
 4. Pruebas de vehículos, incidencias, notificaciones y exportación de bitácora.
 5. Correos para eventos críticos (RF-10.3) y expiración por inactividad (RF-01.6).
-6. Importación masiva desde SIGENU y reportes académicos del
-   [roadmap](../docs/ROADMAP_MODULOS.md).
+6. Importación masiva desde SIGENU y reportes académicos de los módulos
+   universitarios (ver sección [Apps](#4-apps)).
 
 ## 8. Solución de problemas
 
 | Síntoma | Causa habitual | Solución |
 |---|---|---|
-| Los PDF responden `503` | WeasyPrint sin Pango/Cairo | Instale las librerías nativas (`docs/INSTALL_WINDOWS.md`, `docs/INSTALL_UBUNTU.md`) |
+| Los PDF responden `503` | WeasyPrint sin Pango/Cairo | Instale las librerías nativas (`libpango-1.0-0 libpangoft2-1.0-0 libcairo2` en Ubuntu) |
 | Login acepta cualquier contraseña | `AGA_AUTH_MODE=mock` | Es lo esperado en desarrollo; producción usa `real` |
 | WebSocket en `disconnected` | Servidor WSGI o sin Redis con varios procesos | Use Daphne/ASGI y `USE_REDIS_CHANNEL_LAYER=True` |
-| `403` en un módulo | El rol no tiene el permiso | Revise la matriz en [RBAC.md](../docs/RBAC.md) o edite `RoleDefinition` |
+| `403` en un módulo | El rol no tiene el permiso | Revise la matriz en `apps/usuarios/constants.py` o edite `RoleDefinition` |
 | `makemigrations --check` falla en CI | Modelo cambiado sin migración | `python manage.py makemigrations` y versione el archivo |
